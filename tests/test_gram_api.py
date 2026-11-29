@@ -150,3 +150,61 @@ async def test_gram_admin_packages_and_order_decisions(app):
         assert rejected.json()["ok"]
         assert await app.users.balance_sum(20) == before + pkg["price"]
         assert (await app.gram.get_order(order2))["status"] == "rejected"
+
+
+async def test_gram_sell_settings_flow_and_admin_decisions(app):
+    await app.users.get_or_create(30, "sotuvchi", "Sotuvchi", "uz")
+    await app.users.add_sum(30, 5000, "test")
+
+    async with client_for(app) as c:
+        info = await c.get("/api/gram/info", headers=headers(30, "sotuvchi"))
+        assert info.json()["sell"]["ready"] is False
+        bad = await c.post("/api/gram/sell", headers=headers(30, "sotuvchi"), json={"grams": 5})
+        assert bad.json()["error"] == "sell_not_configured"
+
+        bad_wallet = await c.post(
+            "/api/adm/gram/settings", headers=headers(111, "admin"),
+            json={"sell_wallet": "!!!"})
+        assert bad_wallet.json()["error"] == "bad_wallet"
+
+        saved = await c.post(
+            "/api/adm/gram/settings", headers=headers(111, "admin"),
+            json={"sell_wallet": "@AdminWallet", "sell_rate": "11500", "sell_min": "1"})
+        assert saved.json()["ok"] and saved.json()["sell_ready"]
+
+        info2 = await c.get("/api/gram/info", headers=headers(30, "sotuvchi"))
+        sell_cfg = info2.json()["sell"]
+        assert sell_cfg["ready"] and sell_cfg["wallet"] == "@AdminWallet"
+        assert sell_cfg["rate"] == 11500 and sell_cfg["min"] == 1
+
+        sell = await c.post(
+            "/api/gram/sell", headers=headers(30, "sotuvchi"),
+            json={"grams": "5", "note": "tx abc"})
+        assert sell.json()["ok"] and sell.json()["price"] == 57500
+        order_id = sell.json()["order_id"]
+        assert await app.users.balance_sum(30) == 5000
+
+        orders = await c.get(
+            "/api/adm/gram/sell/orders?status=pending", headers=headers(111, "admin"))
+        assert order_id in [o["order_id"] for o in orders.json()["orders"]]
+        stats = await c.get("/api/adm/gram/stats", headers=headers(111, "admin"))
+        assert stats.json()["sell"]["pending"]["c"] == 1
+
+        approved = await c.post(
+            f"/api/adm/orders/{order_id}/approve", headers=headers(111, "admin"))
+        assert approved.json()["ok"]
+        assert await app.users.balance_sum(30) == 5000 + 57500
+        assert (await app.gram.get_sell_order(order_id))["status"] == "done"
+
+        sell2 = await c.post(
+            "/api/gram/sell", headers=headers(30, "sotuvchi"), json={"grams": 2})
+        order2 = sell2.json()["order_id"]
+        before = await app.users.balance_sum(30)
+        rejected = await c.post(
+            f"/api/adm/orders/{order2}/reject", headers=headers(111, "admin"))
+        assert rejected.json()["ok"]
+        assert await app.users.balance_sum(30) == before
+        assert (await app.gram.get_sell_order(order2))["status"] == "rejected"
+
+        hist = await c.get("/api/gram/info", headers=headers(30, "sotuvchi"))
+        assert [h["order_id"] for h in hist.json()["sell_history"]] == [order2, order_id]

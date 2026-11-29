@@ -288,6 +288,32 @@ async def main() -> None:
                     lookup_url=cfg.uc_lookup_url, lookup_key=cfg.uc_lookup_key)
                 logger.info("UC nickname provayderi env dan o'rnatildi")
 
+        # GRAM sotish: bepul rejada baza restartda tozalansa, hamyon/kurs env dan tiklanadi.
+        gram_env = {
+            "sell_wallet": os.getenv("GRAM_SELL_WALLET", "").strip(),
+            "sell_rate": os.getenv("GRAM_SELL_RATE", "").strip(),
+            "sell_min": os.getenv("GRAM_SELL_MIN", "").strip(),
+            "sell_enabled": os.getenv("GRAM_SELL_ENABLED", "").strip(),
+        }
+        if any(gram_env.values()):
+            cur = await app.settings.get_gram()
+            seed: dict = {}
+            if gram_env["sell_wallet"] and not cur["sell_wallet"]:
+                from src.modules.gram import normalize_wallet
+
+                dest = normalize_wallet(gram_env["sell_wallet"])
+                if dest:
+                    seed["sell_wallet"] = dest["wallet"]
+            if gram_env["sell_rate"] and not (await app.settings.get("gram_sell_rate", "")).strip():
+                seed["sell_rate"] = gram_env["sell_rate"]
+            if gram_env["sell_min"] and not (await app.settings.get("gram_sell_min", "")).strip():
+                seed["sell_min"] = gram_env["sell_min"]
+            if gram_env["sell_enabled"] and not (await app.settings.get("gram_sell_enabled", "")).strip():
+                seed["sell_enabled"] = gram_env["sell_enabled"].lower() in ("1", "true", "yes", "on")
+            if seed:
+                await app.settings.set_gram(**seed)
+                logger.info("Gram sotish sozlamalari env dan o'rnatildi")
+
         # AVTO-TO'LOV: natijalarni foydalanuvchiga yuborish + fon tekshiruvi + bank tinglovchi
         from src.bank_listener import run_bank_listener
         from src.handlers.wallet import notify_topup_result

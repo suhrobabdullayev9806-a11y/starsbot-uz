@@ -96,10 +96,14 @@ def register_admin_api(server: FastAPI, app: App, admin_user) -> None:
         gram_done = await db.fetch_one(
             "SELECT COUNT(*) AS c, COALESCE(SUM(price_amount),0) AS s FROM orders "
             "WHERE type='gram' AND status='done'")
+        gram_sell_done = await db.fetch_one(
+            "SELECT COUNT(*) AS c, COALESCE(SUM(price_amount),0) AS s FROM orders "
+            "WHERE type='gram_sell' AND status='done'")
         return {
             "ok": True, **stats,
             "uc_done": uc_done,
             "gram_done": gram_done,
+            "gram_sell_done": gram_sell_done,
             "pending": (pending or {}).get("c", 0),
             "nft": {r["status"]: r["c"] for r in nft_rows},
             "accounts": {"total": len(accounts),
@@ -372,12 +376,26 @@ def register_admin_api(server: FastAPI, app: App, admin_user) -> None:
         ok = await app.gram.delete_package(package_id)
         return {"ok": ok, "error": "" if ok else "not_found"}
 
+    @_S.get("/api/adm/gram/sell/orders")
+    async def gram_sell_orders(request: Request, status: str = "", q: str = "", limit: int = 60):
+        if not await admin_user(request):
+            return deny()
+        return {"ok": True, "orders": await app.gram.list_sell_orders(status, q, limit)}
+
     @_S.get("/api/adm/gram/settings")
     async def gram_settings(request: Request):
         if not await admin_user(request):
             return deny()
         c = await app.settings.get_gram()
-        return {"ok": True, "enabled": c["enabled"]}
+        return {
+            "ok": True,
+            "enabled": c["enabled"],
+            "sell_enabled": c["sell_enabled"],
+            "sell_wallet": c["sell_wallet"],
+            "sell_rate": c["sell_rate"],
+            "sell_min": c["sell_min"],
+            "sell_ready": c["sell_ready"],
+        }
 
     @_S.post("/api/adm/gram/settings")
     async def gram_settings_save(request: Request):
@@ -387,8 +405,33 @@ def register_admin_api(server: FastAPI, app: App, admin_user) -> None:
         kw = {}
         if "enabled" in b:
             kw["enabled"] = bool(b["enabled"])
+        if "sell_enabled" in b:
+            kw["sell_enabled"] = bool(b["sell_enabled"])
+        if "sell_wallet" in b:
+            raw = str(b.get("sell_wallet") or "").strip()
+            if raw:
+                from src.modules.gram import normalize_wallet
+
+                dest = normalize_wallet(raw)
+                if not dest:
+                    return {"ok": False, "error": "bad_wallet"}
+                kw["sell_wallet"] = dest["wallet"]
+            else:
+                kw["sell_wallet"] = ""
+        if "sell_rate" in b:
+            rate = _num(b.get("sell_rate"), -1)
+            if rate < 0:
+                return {"ok": False, "error": "bad_rate"}
+            kw["sell_rate"] = rate
+        if "sell_min" in b:
+            minimum = _num(b.get("sell_min"), 0)
+            if minimum <= 0:
+                return {"ok": False, "error": "bad_min"}
+            kw["sell_min"] = minimum
         await app.settings.set_gram(**kw)
-        return {"ok": True}
+        c = await app.settings.get_gram()
+        return {"ok": True, "sell_ready": c["sell_ready"], "sell_wallet": c["sell_wallet"],
+                "sell_rate": c["sell_rate"], "sell_min": c["sell_min"]}
 
     # ---------- Foydalanuvchilar ----------
     @_S.get("/api/adm/users")

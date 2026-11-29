@@ -189,3 +189,73 @@ async def test_stats_orders_and_history(app):
     hist = await app.gram.user_history(10)
     assert [h["order_id"] for h in hist] == [b.order_id, a.order_id]
     assert await app.gram.last_wallet(20) == "@Friend_01"
+
+
+# ---------- sotish (foydalanuvchi Gram yuboradi) ----------
+
+async def test_sell_requires_admin_configuration(app):
+    await app.users.get_or_create(10, "ali", "Ali", "uz")
+    assert (await app.gram.sell(10, 5)).error == "sell_not_configured"
+    await app.settings.set_gram(sell_enabled=False)
+    assert (await app.gram.sell(10, 5)).error == "sell_disabled"
+
+
+async def test_sell_creates_request_without_debit(app):
+    await funded_user(app, amount=1000)
+    await app.settings.set_gram(sell_wallet=ADDR_A, sell_rate=11500, sell_min=1)
+    res = await app.gram.sell(10, 5, note="tx 0xabc", username="ali")
+    assert res.ok and res.balance == 1000
+    o = await app.gram.get_sell_order(res.order_id)
+    assert o["grams"] == 5 and o["rate"] == 11500 and o["price"] == 57500
+    assert o["wallet"] == ADDR_A and o["wallet_kind"] == "address"
+    assert o["username"] == "ali" and o["note"] == "tx 0xabc"
+    assert (await app.orders.get(res.order_id))["type"] == "gram_sell"
+    assert await app.users.balance_sum(10) == 1000  # sotishda pul yechilmaydi
+
+
+async def test_sell_minimum_validation_and_duplicate(app):
+    await app.settings.set_gram(sell_wallet="@AdminWallet", sell_rate=10000, sell_min=5)
+    assert (await app.gram.sell(10, 4.9)).error == "min_grams"
+    assert (await app.gram.sell(10, "x")).error == "bad_grams"
+    first = await app.gram.sell(10, 5)
+    second = await app.gram.sell(10, 5)
+    assert first.ok and second.error == "duplicate"
+    o = await app.gram.get_sell_order(first.order_id)
+    assert o["wallet"] == "@AdminWallet" and o["wallet_kind"] == "username"
+
+
+async def test_sell_complete_credits_once_and_cancel_keeps_balance(app):
+    await funded_user(app, amount=0)
+    await app.settings.set_gram(sell_wallet=ADDR_A, sell_rate=10000, sell_min=1)
+    a = await app.gram.sell(10, 2)
+    b = await app.gram.sell(10, 3)
+
+    assert await app.gram.complete_sell(a.order_id) is True
+    assert await app.gram.complete_sell(a.order_id) is False
+    assert await app.users.balance_sum(10) == 20000
+    assert await app.gram.cancel_sell(a.order_id) is None
+
+    assert await app.gram.cancel_sell(b.order_id) is not None
+    assert await app.gram.cancel_sell(b.order_id) is None
+    assert await app.users.balance_sum(10) == 20000  # rad etishda balans o'zgarmaydi
+    assert await app.gram.complete_sell(b.order_id) is False
+
+
+async def test_sell_stats_and_lists(app):
+    await funded_user(app)
+    await app.settings.set_gram(sell_wallet=ADDR_A, sell_rate=12000, sell_min=1)
+    a = await app.gram.sell(10, 1, note="tx1")
+    b = await app.gram.sell(10, 2, note="tx2")
+    await app.gram.complete_sell(a.order_id)
+    await app.gram.cancel_sell(b.order_id)
+
+    s = await app.gram.sell_stats()
+    assert s["periods"]["all"]["orders"] == 1
+    assert s["periods"]["all"]["grams"] == 1
+    assert s["periods"]["all"]["payout"] == 12000
+    assert s["pending"]["c"] == 0 and s["rejected"] == 1
+    assert len(await app.gram.list_sell_orders("done")) == 1
+    assert [o["order_id"] for o in await app.gram.list_sell_orders("rejected")] == [b.order_id]
+    assert len(await app.gram.list_sell_orders("", "tx1")) == 1
+    hist = await app.gram.user_sell_history(10)
+    assert [h["order_id"] for h in hist] == [b.order_id, a.order_id]

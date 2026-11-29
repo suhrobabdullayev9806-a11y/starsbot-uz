@@ -169,6 +169,22 @@ CREATE TABLE IF NOT EXISTS gram_orders (
 );
 CREATE INDEX IF NOT EXISTS idx_gram_orders_user ON gram_orders(user_id, order_id);
 
+-- Gram sotish arizalari: foydalanuvchi Gram'ni admin ko'rsatgan hamyon/profilga
+-- yuboradi, admin tasdiqlagach so'mlik balansiga pul qo'shiladi.
+CREATE TABLE IF NOT EXISTS gram_sell_orders (
+    order_id    INTEGER PRIMARY KEY,
+    user_id     INTEGER NOT NULL,
+    grams       REAL    DEFAULT 0,
+    rate        REAL    DEFAULT 0,          -- so'm / Gram (ariza vaqtidagi kurs)
+    price       REAL    DEFAULT 0,          -- jami to'lov (so'm)
+    wallet      TEXT    DEFAULT '',         -- admin ko'rsatgan qabul qiluvchi manzil
+    wallet_kind TEXT    DEFAULT '',         -- address | username
+    note        TEXT    DEFAULT '',         -- foydalanuvchi izohi / tx hash
+    username    TEXT    DEFAULT '',         -- sotuvchining Telegram @username
+    created_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_gram_sell_user ON gram_sell_orders(user_id, order_id);
+
 -- SMM Nakrutka: xizmatlar katalogi (provayderdan import yoki qo'lda qo'shiladi)
 CREATE TABLE IF NOT EXISTS smm_services (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -602,14 +618,34 @@ class SettingsRepo:
     # --- Gram (TON) (admin panel orqali sozlanadi) ---
 
     async def get_gram(self) -> dict:
-        """Gram sozlamalari. Narxlar gram_packages jadvalida saqlanadi."""
+        """Gram sozlamalari. Sotib olish narxlari gram_packages jadvalida,
+        sotish kursi va qabul qiluvchi manzil shu yerda saqlanadi."""
+        def _f(v: str, d: float) -> float:
+            try:
+                return float(str(v).replace(" ", "").replace(",", "."))
+            except (TypeError, ValueError):
+                return d
+
+        wallet = (await self.get("gram_sell_wallet", "")).strip()
+        rate = _f(await self.get("gram_sell_rate", "0"), 0.0)
+        min_grams = _f(await self.get("gram_sell_min", "1"), 1.0)
         return {
             "enabled": (await self.get("gram_enabled", "1")) == "1",
+            "sell_enabled": (await self.get("gram_sell_enabled", "1")) == "1",
+            "sell_wallet": wallet,
+            "sell_rate": rate,
+            "sell_min": max(0.0001, min_grams),
+            "sell_ready": bool(wallet) and rate > 0,
         }
 
     async def set_gram(self, **kw) -> None:
-        if "enabled" in kw and kw["enabled"] is not None:
-            await self.set("gram_enabled", "1" if kw["enabled"] else "0")
+        for k, dbk in (("enabled", "gram_enabled"), ("sell_enabled", "gram_sell_enabled")):
+            if k in kw and kw[k] is not None:
+                await self.set(dbk, "1" if kw[k] else "0")
+        for k, dbk in (("sell_wallet", "gram_sell_wallet"), ("sell_rate", "gram_sell_rate"),
+                       ("sell_min", "gram_sell_min")):
+            if k in kw and kw[k] is not None:
+                await self.set(dbk, str(kw[k]).strip())
 
     # --- SMM Nakrutka (admin panel orqali sozlanadi) ---
 

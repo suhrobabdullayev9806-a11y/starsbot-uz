@@ -289,7 +289,7 @@
   <div id="tuStep1">
     <div class="hero">
       <h2>💳 Hisobni to'ldirish</h2>
-      <p>Summani tanlang — bot sizga noyob summa beradi. Aynan shu summani o'tkazing, bank xabari kelganda hisob avtomatik to'ladi.</p>
+      <p id="tuHeroText">Summani tanlang — bot sizga noyob summa beradi. Aynan shu summani o'tkazing, bank xabari kelganda hisob avtomatik to'ladi.</p>
     </div>
     <div class="section-title">Summani tanlang</div>
     <div class="chips" id="tuChips"></div>
@@ -306,7 +306,7 @@
       <div class="row"><div><div class="lbl">Karta raqami</div><div class="val card" id="payCard">—</div></div><button class="copy" data-copy="card">📋 Nusxa</button></div>
       <div class="row"><div><div class="lbl">Karta egasi</div><div class="val" id="payHolder" style="font-size:16px">—</div></div></div>
     </div>
-    <div class="warn">⚠️ <b>Aynan shu summani</b> o'tkazing — summani yaxlitlamang. Bank xabari shu noyob summa bo'yicha avtomatik aniqlanadi.</div>
+    <div class="warn" id="tuWarn">⚠️ <b>Aynan shu summani</b> o'tkazing — summani yaxlitlamang. Bank xabari shu noyob summa bo'yicha avtomatik aniqlanadi.</div>
     <div id="tuAutoBox" style="display:none">
       <div class="hint">⏳ To'lov avtomatik tekshirilmoqda. Tranzaksiya ID kiritish shart emas — bank xabari kelganda hisobingiz to'ladi va bot sizga xabar yuboradi.</div>
     </div>
@@ -580,6 +580,12 @@
       if (!d.ok) { return; }
       T.info = d; T.loaded = true;
       $("tuRange").textContent = "Minimal " + fmtN(d.min) + " so'm · Maksimal " + fmtN(d.max) + " so'm";
+      $("tuHeroText").textContent = d.auto
+        ? "Summani tanlang — bot sizga noyob summa beradi. Aynan shu summani o'tkazing, bank xabari kelganda hisob avtomatik to'ladi."
+        : "Summani tanlang va kartaga o'tkazing. So'ng chekdagi tranzaksiya ID ni yuboring — admin tasdiqlagach hisobingiz to'ladi.";
+      $("tuWarn").innerHTML = d.auto
+        ? '⚠️ <b>Aynan shu summani</b> o\'tkazing — summani yaxlitlamang. Bank xabari shu noyob summa bo\'yicha avtomatik aniqlanadi.'
+        : '⚠️ <b>Aynan shu summani</b> o\'tkazing — summani yaxlitlamang. To\'lovdan so\'ng chekdagi tranzaksiya ID ni kiriting.';
       var box = $("tuChips"); box.innerHTML = "";
       d.presets.forEach(function (v) {
         var c = document.createElement("div");

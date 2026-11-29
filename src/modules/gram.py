@@ -215,6 +215,170 @@ class GramModule:
                  dest["kind"], buyer, now_iso()))
         return PaymentResult(ok=True, order_id=order_id, balance=bal)
 
+    # ---------- Sotish (foydalanuvchi Gram yuboradi) ----------
+
+    async def sell(self, user_id: int, grams: float, note: str = "",
+                   username: str = "") -> PaymentResult:
+        """Gram sotish so'rovini yaratadi. Balansdan pul yechilmaydi.
+
+        Foydalanuvchi admin ko'rsatgan hamyon/@profilga Gram yuboradi, so'ng
+        shu so'rovni qoldiradi. Admin tasdiqlaganda sotuv summasi so'mlik
+        hisobiga qo'shiladi.
+
+        Xato kodlari: sell_disabled, sell_not_configured, bad_grams,
+        min_grams, duplicate.
+        """
+        cfg = await self.settings.get_gram()
+        if not cfg["sell_enabled"]:
+            return PaymentResult(ok=False, error="sell_disabled")
+        if not cfg["sell_ready"]:
+            return PaymentResult(ok=False, error="sell_not_configured")
+        try:
+            grams = round(float(grams), 4)
+        except (TypeError, ValueError):
+            return PaymentResult(ok=False, error="bad_grams")
+        if grams <= 0 or grams > 1_000_000:
+            return PaymentResult(ok=False, error="bad_grams")
+        if grams + 1e-9 < float(cfg["sell_min"]):
+            return PaymentResult(ok=False, error="min_grams")
+
+        rate = round(float(cfg["sell_rate"]), 2)
+        payout = round(grams * rate, 2)
+        if rate <= 0 or payout <= 0:
+            return PaymentResult(ok=False, error="sell_not_configured")
+
+        dest = normalize_wallet(cfg["sell_wallet"])
+        if not dest:
+            return PaymentResult(ok=False, error="sell_not_configured")
+
+        user = await self.users.get(user_id) or {}
+        seller = str(user.get("username") or username or "").strip().lstrip("@")
+        note = " ".join(str(note or "").split())[:200]
+
+        async with self._lock(user_id):
+            # Qo'sh bosishdan himoya: 15 sekund ichida bir xil miqdor.
+            since = (datetime.now() - timedelta(seconds=15)).isoformat(timespec="seconds")
+            dup = await self.db.fetch_one(
+                "SELECT 1 AS x FROM gram_sell_orders s JOIN orders o ON o.id = s.order_id "
+                "WHERE s.user_id = ? AND ABS(s.grams - ?) < 1e-9 AND o.created_at >= ? "
+                "AND o.status IN ('pending','processing')",
+                (user_id, grams, since))
+            if dup:
+                return PaymentResult(ok=False, error="duplicate")
+
+            order_note = (f"{format_grams(grams)} Gram sotish | {rate:,.0f} so'm/Gram | "
+                          f"{dest['wallet']}").replace(",", " ")
+            if seller:
+                order_note += f" | @{seller}"
+            if note:
+                order_note += f" | {note}"
+            order_id = await self.orders.create(
+                user_id, "gram_sell", 0, "sum", price_amount=payout, note=order_note)
+            await self.db.execute(
+                "INSERT INTO gram_sell_orders(order_id, user_id, grams, rate, price, wallet, "
+                " wallet_kind, note, username, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (order_id, user_id, grams, rate, payout, dest["wallet"], dest["kind"],
+                 note, seller, now_iso()))
+        return PaymentResult(ok=True, order_id=order_id,
+                             balance=await self.users.balance_sum(user_id))
+
+    async def get_sell_order(self, order_id: int) -> dict | None:
+        """Sotish so'rovi + sotuvchi ismi va profili."""
+        return await self.db.fetch_one(
+            "SELECT s.*, o.status, o.created_at AS ordered_at, o.updated_at, "
+            " us.username AS seller_username, us.first_name AS seller_first_name "
+            "FROM gram_sell_orders s JOIN orders o ON o.id = s.order_id "
+            "LEFT JOIN users us ON us.id = s.user_id WHERE s.order_id = ?", (order_id,))
+
+    async def complete_sell(self, order_id: int) -> bool:
+        """Admin Gram'ni qabul qildi: sotuvchiga pul qo'shiladi (bir marta)."""
+        order = await self.orders.get(order_id)
+        if not order or order["type"] != "gram_sell":
+            return False
+        rc = await self.db.execute_rc(
+            "UPDATE orders SET status = 'done', updated_at = ? "
+            "WHERE id = ? AND type = 'gram_sell' AND status IN ('pending','processing')",
+            (now_iso(), order_id))
+        if rc == 0:
+            return False
+        await self.users.add_sum(
+            order["user_id"], float(order["price_amount"]),
+            f"gram sell payout order#{order_id}", order_id)
+        return True
+
+    async def cancel_sell(self, order_id: int) -> dict | None:
+        """Sotish so'rovini rad etadi. Pul yechilmagan, qaytarish ham yo'q."""
+        order = await self.orders.get(order_id)
+        if not order or order["type"] != "gram_sell":
+            return None
+        rc = await self.db.execute_rc(
+            "UPDATE orders SET status = 'rejected', updated_at = ? "
+            "WHERE id = ? AND status IN ('pending','processing')",
+            (now_iso(), order_id))
+        if rc == 0:
+            return None
+        return order
+
+    async def user_sell_history(self, user_id: int, limit: int = 10) -> list[dict]:
+        return await self.db.fetch_all(
+            "SELECT s.order_id, s.grams, s.rate, s.price, s.wallet, s.wallet_kind, "
+            " o.status, o.created_at FROM gram_sell_orders s JOIN orders o ON o.id = s.order_id "
+            "WHERE s.user_id = ? ORDER BY s.order_id DESC LIMIT ?", (user_id, limit))
+
+    async def list_sell_orders(self, status: str = "", q: str = "",
+                               limit: int = 60) -> list[dict]:
+        """Admin ro'yxati: sotish so'rovlari."""
+        where, args = [], []
+        if status == "pending":
+            where.append("o.status IN ('pending','processing')")
+        elif status:
+            where.append("o.status = ?")
+            args.append(status)
+        q = (q or "").strip().lstrip("@")
+        if q:
+            where.append("(s.username LIKE ? OR s.note LIKE ? OR CAST(s.user_id AS TEXT) = ? "
+                         "OR us.username LIKE ?)")
+            args += [f"%{q}%", f"%{q}%", q, f"%{q}%"]
+        sql = (
+            "SELECT s.order_id, s.user_id, s.grams, s.rate, s.price, s.wallet, s.wallet_kind, "
+            " s.note, s.username, o.status, o.created_at, o.updated_at, "
+            " us.username AS seller_username, us.first_name AS seller_first_name "
+            "FROM gram_sell_orders s JOIN orders o ON o.id = s.order_id "
+            "LEFT JOIN users us ON us.id = s.user_id"
+            + (" WHERE " + " AND ".join(where) if where else "")
+            + " ORDER BY s.order_id DESC LIMIT ?")
+        return await self.db.fetch_all(sql, (*args, max(1, min(int(limit), 200))))
+
+    async def _sell_range(self, since_iso: str) -> dict:
+        row = await self.db.fetch_one(
+            "SELECT COUNT(*) AS orders, COALESCE(SUM(s.grams), 0) AS grams, "
+            " COALESCE(SUM(s.price), 0) AS payout, COUNT(DISTINCT s.user_id) AS sellers "
+            "FROM gram_sell_orders s JOIN orders o ON o.id = s.order_id "
+            "WHERE o.status = 'done' AND o.created_at >= ?", (since_iso,))
+        return row or {"orders": 0, "grams": 0, "payout": 0, "sellers": 0}
+
+    async def sell_stats(self) -> dict:
+        """Sotish statistikasi: davrlar va kutilayotgan so'rovlar."""
+        now = datetime.now()
+        pending = await self.db.fetch_one(
+            "SELECT COUNT(*) AS c, COALESCE(SUM(s.grams), 0) AS grams, "
+            " COALESCE(SUM(s.price), 0) AS payout "
+            "FROM gram_sell_orders s JOIN orders o ON o.id = s.order_id "
+            "WHERE o.status IN ('pending','processing')")
+        rejected = await self.db.fetch_one(
+            "SELECT COUNT(*) AS c FROM gram_sell_orders s JOIN orders o ON o.id = s.order_id "
+            "WHERE o.status = 'rejected'")
+        return {
+            "periods": {
+                "today": await self._sell_range(day_start(now).isoformat()),
+                "week": await self._sell_range(week_start(now).isoformat()),
+                "month": await self._sell_range(month_start(now).isoformat()),
+                "all": await self._sell_range("0000"),
+            },
+            "pending": pending,
+            "rejected": (rejected or {}).get("c", 0),
+        }
+
     # ---------- Admin qarori ----------
 
     async def get_order(self, order_id: int) -> dict | None:
@@ -341,4 +505,5 @@ class GramModule:
             "pending": pending, "rejected": (rejected or {}).get("c", 0),
             "avg_order": round(avg, 2),
             "top_packages": top_packages, "top_buyers": top_buyers, "daily": daily,
+            "sell": await self.sell_stats(),
         }

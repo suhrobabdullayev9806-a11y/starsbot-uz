@@ -73,8 +73,8 @@ var E=function(v){return String(v==null?"":v).replace(/[&<>"']/g,function(c){ret
 var F=function(n){return Number(n||0).toLocaleString("ru-RU",{maximumFractionDigits:0})};
 var NF=[],tab="home",ofilter="pending",pending=0,busy=false;
 var TABS=[["home","📊","Bosh"],["orders","📦","Buyurtma"],["nft","🖼","NFT"],["uc","🎮","UC"],["gram","🪙","Gram"],["users","👥","Users"],["smm","🚀","SMM"],["set","⚙️","Sozlama"]];
-var TYPES={buy:"⭐ Stars",post_stars:"📝 Post",gift:"🎁 Gift",topup:"💳 Hisob",nft:"🖼 NFT",uc:"🎮 UC",gram:"🪙 Gram"};
-var ERR={bad_url:"Havola noto'g'ri (t.me/nft/Nom-123)",bad_price:"Narx noto'g'ri",duplicate:"Bu NFT allaqachon qo'shilgan",not_active:"Faqat sotuvdagi NFT o'chiriladi",insufficient:"Hisobda yetarli mablag' yo'q",insufficient_sum:"Hisobda yetarli mablag' yo'q",bad_request:"Noto'g'ri so'rov",order_not_found:"Buyurtma topilmadi",already_processed:"Allaqachon ko'rib chiqilgan",server:"Serverda xatolik",network:"Internet bilan aloqa yo'q",auth:"Ruxsat yo'q: mini-appni botdagi tugma orqali oching",not_found:"Topilmadi",bad_uc:"UC miqdori noto'g'ri",bad_grams:"Gram miqdori noto'g'ri",bad_wallet:"Gram manzili noto'g'ri",no_package:"Bu paket sotuvda yo'q",bad_lookup_url:"Manzil http(s):// bilan boshlansin va {id} bo'lsin",bad_pubg_id:"PUBG ID noto'g'ri",bad_id:"ID raqam bo'lishi kerak",primary:"Asosiy adminni bu yerdan o'chirib bo'lmaydi",self:"O'zingizni adminlikdan o'chira olmaysiz"};
+var TYPES={buy:"⭐ Stars",post_stars:"📝 Post",gift:"🎁 Gift",topup:"💳 Hisob",nft:"🖼 NFT",uc:"🎮 UC",gram:"🪙 Gram",gram_sell:"🪙 Gram sotish"};
+var ERR={bad_url:"Havola noto'g'ri (t.me/nft/Nom-123)",bad_price:"Narx noto'g'ri",duplicate:"Bu NFT allaqachon qo'shilgan",not_active:"Faqat sotuvdagi NFT o'chiriladi",insufficient:"Hisobda yetarli mablag' yo'q",insufficient_sum:"Hisobda yetarli mablag' yo'q",bad_request:"Noto'g'ri so'rov",order_not_found:"Buyurtma topilmadi",already_processed:"Allaqachon ko'rib chiqilgan",server:"Serverda xatolik",network:"Internet bilan aloqa yo'q",auth:"Ruxsat yo'q: mini-appni botdagi tugma orqali oching",not_found:"Topilmadi",bad_uc:"UC miqdori noto'g'ri",bad_grams:"Gram miqdori noto'g'ri",bad_wallet:"Gram manzili noto'g'ri",no_package:"Bu paket sotuvda yo'q",sell_disabled:"Gram sotib olish vaqtincha to'xtatilgan",sell_not_configured:"Sotish sozlanmagan: hamyon va kursni kiriting",min_grams:"Miqdor minimaldan kichik",bad_rate:"Kurs noto'g'ri",bad_min:"Minimal miqdor noto'g'ri",bad_lookup_url:"Manzil http(s):// bilan boshlansin va {id} bo'lsin",bad_pubg_id:"PUBG ID noto'g'ri",bad_id:"ID raqam bo'lishi kerak",primary:"Asosiy adminni bu yerdan o'chirib bo'lmaydi",self:"O'zingizni adminlikdan o'chira olmaysiz"};
 
 function toast(m){var t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(function(){t.classList.remove("show")},2800);if(tg&&tg.HapticFeedback)try{tg.HapticFeedback.impactOccurred("light")}catch(e){}}
 function api(p,o){o=o||{};o.headers={"X-Telegram-Init-Data":tg?tg.initData:"","Content-Type":"application/json"};o.cache="no-store";
@@ -103,7 +103,7 @@ function home(){api("/api/adm/overview").then(function(d){
  box("Kunlik ⭐",F(d.daily.sold_stars),F(d.daily.sold_sum)+" so'm")+box("Haftalik ⭐",F(d.weekly.sold_stars),F(d.weekly.sold_sum)+" so'm")+
  box("Oylik ⭐",F(d.monthly.sold_stars),F(d.monthly.sold_sum)+" so'm")+box("Foydalanuvchi",F(d.users),"")+
  box("Kutilayotgan",F(d.pending),"buyurtma")+box("NFT sotuvda",F(n.active||0),"band: "+F(n.reserved||0)+" · sotilgan: "+F(n.sold||0))+
- box("Post stars",F(d.post_done.s),F(d.post_done.c)+" ta buyurtma")+box("NFT daromad",F(d.nft_sold.s),"so'm · "+F(d.nft_sold.c)+" ta")+box("UC daromad",F((d.uc_done||{}).s),"so'm · "+F((d.uc_done||{}).c)+" ta")+box("Gram daromad",F((d.gram_done||{}).s),"so'm · "+F((d.gram_done||{}).c)+" ta")+
+ box("Post stars",F(d.post_done.s),F(d.post_done.c)+" ta buyurtma")+box("NFT daromad",F(d.nft_sold.s),"so'm · "+F(d.nft_sold.c)+" ta")+box("UC daromad",F((d.uc_done||{}).s),"so'm · "+F((d.uc_done||{}).c)+" ta")+box("Gram daromad",F((d.gram_done||{}).s),"so'm · "+F((d.gram_done||{}).c)+" ta")+box("Gram sotib olindi",F((d.gram_sell_done||{}).s),"so'm · "+F((d.gram_sell_done||{}).c)+" ta")+
  '</div><h2>Akkauntlar</h2><div class="card row sp"><div><div class="nm">Ulangan akkauntlar</div><div class="sub">Faol: '+d.accounts.active+" / "+d.accounts.total+'</div></div><button class="btn n s" id="accs">Tekshirish</button></div><div id="accout"></div>'
  $("#accs").onclick=accounts})}
 function box(l,v,s){return'<div class="box"><div class="lbl">'+l+'</div><div class="big">'+v+'</div><div class="lbl">'+s+"</div></div>"}
@@ -247,18 +247,18 @@ function smOrd(){var fs=[["active","Faol"],["","Hammasi"],["completed","Bajarilg
 
 
 /* ===================== GRAM (TON) ===================== */
-var GR={sub:"stats",ofil:"pending",oq:"",pk:[]};
+var GR={sub:"stats",ofil:"pending",oq:"",sof:"pending",sq:"",pk:[]};
 function grF(n){n=Number(n||0);if(Math.abs(n-Math.round(n))<1e-9)return F(n);return String(n.toFixed(4)).replace(/0+$/,"").replace(/\.$/,"")}
 function grErr(d){if(d.reason==="duplicate"||d.error==="duplicate")return "Bu buyurtma hozirgina yuborilgan";return ERR[d.reason]||ERR[d.error]||d.reason||d.error||"Xato"}
 function gram(){
- var subs=[["stats","Statistika"],["ord","Buyurtmalar"],["pk","Paketlar"],["set","Sozlama"]];
+ var subs=[["stats","Statistika"],["ord","Buyurtmalar"],["sell","Sotish"],["pk","Paketlar"],["set","Sozlama"]];
  $("#view").innerHTML='<div class="chips">'+subs.map(function(s){return'<button class="chip '+(GR.sub===s[0]?"on":"")+'" data-gr="'+s[0]+'">'+s[1]+"</button>"}).join("")+'</div><div id="gv"><div class="empty">Yuklanmoqda…</div></div>';
  [].forEach.call(document.querySelectorAll("[data-gr]"),function(b){b.onclick=function(){GR.sub=b.dataset.gr;gram()}});
- ({stats:grStats,ord:grOrd,pk:grPk,set:grSet})[GR.sub]()}
+ ({stats:grStats,ord:grOrd,sell:grSell,pk:grPk,set:grSet})[GR.sub]()}
 function grStats(){api("/api/adm/gram/stats").then(function(d){
  if(d.error==="auth")return authFail();if(!d.ok)return $("#gv").innerHTML='<div class="empty">Yuklab bo\'lmadi</div>';
- var p=d.periods;
- var h='<div class="grid">'+box("Bugun",grF(p.today.grams)+" Gram",F(p.today.orders)+" ta · "+F(p.today.revenue)+" so'm")+
+ var p=d.periods,s=d.sell||{},sp=s.periods||{},spd=s.pending||{};
+ var h='<h2>Sotib olish</h2><div class="grid">'+box("Bugun",grF(p.today.grams)+" Gram",F(p.today.orders)+" ta · "+F(p.today.revenue)+" so'm")+
  box("Hafta",grF(p.week.grams)+" Gram",F(p.week.orders)+" ta · "+F(p.week.revenue)+" so'm")+
  box("Oy",grF(p.month.grams)+" Gram",F(p.month.orders)+" ta · "+F(p.month.revenue)+" so'm")+
  box("Jami",grF(p.all.grams)+" Gram",F(p.all.orders)+" ta · "+F(p.all.revenue)+" so'm")+
@@ -266,6 +266,12 @@ function grStats(){api("/api/adm/gram/stats").then(function(d){
  box("O'rtacha chek",F(d.avg_order),"so'm · rad: "+F(d.rejected)+" ta")+'</div>';
  if(d.top_packages&&d.top_packages.length)h+="<h2>Top paketlar</h2>"+d.top_packages.map(function(r){return'<div class="card row sp"><div class="nm">'+grF(r.grams)+' Gram</div><div class="sub">'+F(r.orders)+" ta · "+F(r.revenue)+" so'm</div></div>"}).join("");
  if(d.top_buyers&&d.top_buyers.length)h+="<h2>Top xaridorlar</h2>"+d.top_buyers.map(function(r){return'<div class="card row sp"><div class="col"><div class="nm">'+(r.username?"@"+E(r.username):E(r.first_name||r.user_id))+'</div><div class="sub">ID <code>'+r.user_id+"</code> · "+F(r.orders)+" ta · "+grF(r.grams)+' Gram</div></div><b style="color:var(--y)">'+F(r.revenue)+"</b></div>"}).join("");
+ var t=sp.today||{},a=sp.all||{};
+ h+='<h2>Sotish (foydalanuvchidan)</h2><div class="grid">'+
+ box("Bugun",grF(t.grams)+" Gram",F(t.orders)+" ta · "+F(t.payout)+" so'm")+
+ box("Jami",grF(a.grams)+" Gram",F(a.orders)+" ta · "+F(a.payout)+" so'm")+
+ box("Kutilmoqda",F(spd.c||0),grF(spd.grams||0)+" Gram · "+F(spd.payout||0)+" so'm")+
+ box("Rad etilgan",F(s.rejected||0),"so'rov")+'</div>';
  $("#gv").innerHTML=h})}
 function grOrd(){var fs=[["pending","Kutilmoqda"],["","Hammasi"],["done","Yuborilgan"],["rejected","Rad"]];
  api("/api/adm/gram/orders?status="+GR.ofil+"&q="+encodeURIComponent(GR.oq)).then(function(d){
@@ -285,6 +291,26 @@ function grOrd(){var fs=[["pending","Kutilmoqda"],["","Hammasi"],["done","Yubori
  [].forEach.call(document.querySelectorAll("[data-gok]"),function(b){b.onclick=function(){ask("Gram yuborganingizni tasdiqlaysizmi? (#"+b.dataset.gok+")",function(){decide(b.dataset.gok,"approve",b)})}});
  [].forEach.call(document.querySelectorAll("[data-gno]"),function(b){b.onclick=function(){ask("Buyurtma #"+b.dataset.gno+" rad etilib, pul qaytarilsinmi?",function(){decide(b.dataset.gno,"reject",b)})}});
  [].forEach.call(document.querySelectorAll("[data-gcopy]"),function(b){b.onclick=function(){copyTxt(b.dataset.gcopy)}})})}
+function grSell(){var fs=[["pending","Kutilmoqda"],["","Hammasi"],["done","To'langan"],["rejected","Rad"]];
+ api("/api/adm/gram/sell/orders?status="+GR.sof+"&q="+encodeURIComponent(GR.sq)).then(function(d){
+ if(d.error==="auth")return authFail();if(!d.ok)return $("#gv").innerHTML='<div class="empty">Yuklab bo\'lmadi</div>';
+ var h='<input id="gsq" placeholder="Sotuvchi, izoh yoki user ID" value="'+E(GR.sq)+'"><div class="chips">'+fs.map(function(f){return'<button class="chip '+(f[0]===GR.sof?"on":"")+'" data-gsf="'+f[0]+'">'+f[1]+"</button>"}).join("")+"</div>";
+ h+='<div class="card"><div class="nm">Gram sotish so\'rovlari</div><div class="sub" style="line-height:1.6;margin-top:6px">Foydalanuvchi admin hamyoniga Gram yuborib so\'rov qoldiradi. Gram tushganini tekshirib «Tasdiqlash» ni bosing — sotuvchi hisobiga so\'m qo\'shiladi. «Rad etish»da balans o\'zgarmaydi.</div></div>';
+ if(!d.orders.length)h+='<div class="empty">So\'rov yo\'q</div>';
+ h+=d.orders.map(function(o){var wait=o.status==="pending"||o.status==="processing";var who=o.seller_username||o.username;
+  return'<div class="card"><div class="row sp"><div class="nm">#'+o.order_id+" · "+grF(o.grams)+' Gram</div><span class="tag s-'+E(o.status)+'">'+E(o.status)+"</span></div>"+
+  '<div class="sub">👤 '+(who?"@"+E(who):E(o.seller_first_name||"—"))+' · id <code>'+o.user_id+'</code></div>'+
+  '<div class="sub">💱 '+F(o.rate)+' so\'m/Gram · 💰 <b style="color:var(--y)">'+F(o.price)+' so\'m</b></div>'+
+  (o.note?'<div class="sub">📝 '+E(o.note)+'</div>':"")+
+  '<div class="sub">👛 <code>'+E(o.wallet)+'</code> · '+E((o.created_at||"").replace("T"," ").slice(0,16))+'</div>'+
+  '<div class="acts">'+(wait?'<button class="btn g" data-gsok="'+o.order_id+'" data-gsp="'+o.price+'">✅ Tasdiqlash</button><button class="btn e" data-gsno="'+o.order_id+'">❌ Rad</button>':"")+
+  '<button class="btn n s" data-gscopy="'+E(o.wallet)+'">📋 Hamyonni nusxalash</button></div></div>'}).join("");
+ $("#gv").innerHTML=h;var tm;
+ $("#gsq").oninput=function(){GR.sq=this.value;clearTimeout(tm);tm=setTimeout(grSell,350)};
+ [].forEach.call(document.querySelectorAll("[data-gsf]"),function(b){b.onclick=function(){GR.sof=b.dataset.gsf;grSell()}});
+ [].forEach.call(document.querySelectorAll("[data-gsok]"),function(b){b.onclick=function(){ask("Gram tushganini tekshirdingizmi? #"+b.dataset.gsok+" — sotuvchiga "+F(b.dataset.gsp)+" so'm qo'shiladi.",function(){decide(b.dataset.gsok,"approve",b)})}});
+ [].forEach.call(document.querySelectorAll("[data-gsno]"),function(b){b.onclick=function(){ask("So'rov #"+b.dataset.gsno+" rad etilsinmi? Balans o'zgarmaydi.",function(){decide(b.dataset.gsno,"reject",b)})}});
+ [].forEach.call(document.querySelectorAll("[data-gscopy]"),function(b){b.onclick=function(){copyTxt(b.dataset.gscopy)}})})}
 function grPk(){api("/api/adm/gram/packages").then(function(d){
  if(d.error==="auth")return authFail();var rows=d.items||[];GR.pk=rows;
  var h='<div class="card"><div class="lbl" style="margin-bottom:8px">Yangi paket</div><input id="gu" placeholder="Gram miqdori (masalan 5)" inputmode="decimal"><input id="gp" placeholder="Narx (so\'m)" inputmode="numeric"><button class="btn g" id="gadd" style="width:100%">➕ Qo\'shish</button></div><h2>Paketlar ('+rows.length+')</h2>';
@@ -297,11 +323,19 @@ function grPk(){api("/api/adm/gram/packages").then(function(d){
   modal("Paket #"+r.id,[{k:"grams",l:"Gram miqdori",v:r.grams,m:"decimal"},{k:"price",l:"Narx (so'm)",v:r.price,m:"numeric"},{k:"sort",l:"Tartib raqami (kichigi birinchi)",v:r.sort,m:"numeric"}],"Saqlash",
    function(v){return post("/api/adm/gram/packages/"+r.id+"/update",v).then(function(x){if(x.ok){toast("✅ Saqlandi");grPk();return false}toast("❌ "+grErr(x));return true})})}})})}
 function grSet(){api("/api/adm/gram/settings").then(function(d){
- if(d.error==="auth")return authFail();var en=d.enabled;
- $("#gv").innerHTML='<div class="card"><div class="sw"><div><div class="nm">Gram sotuvi</div><div class="sub">O\'chiq bo\'lsa buyurtma qabul qilinmaydi</div></div><button class="btn s '+(en?"g":"e")+'" id="ge">'+(en?"ON":"OFF")+'</button></div></div>'+
- '<div class="card"><div class="nm">Qanday ishlaydi</div><div class="sub" style="line-height:1.6;margin-top:6px">Foydalanuvchi paket tanlab, Gram hamyon manzili yoki Telegram @username kiritadi. Narx uning so\'mlik hisobidan yechiladi. Buyurtma sizga to\'liq manzil va profil bilan keladi. Gram\'ni yuborib «Tasdiqlash» bosasiz; «Rad etish» pulni qaytaradi.</div></div>'+
- '<div class="card"><div class="nm">Narxlar</div><div class="sub">Paketlar va narxlar «Paketlar» bo\'limida boshqariladi. Har bir paket uchun so\'mda narx kiriting.</div></div>';
+ if(d.error==="auth")return authFail();var en=d.enabled,se=d.sell_enabled,ready=d.sell_ready;
+ $("#gv").innerHTML='<div class="card"><div class="sw"><div><div class="nm">Gram sotib olish (foydalanuvchi uchun)</div><div class="sub">O\'chiq bo\'lsa yangi buyurtma qabul qilinmaydi</div></div><button class="btn s '+(en?"g":"e")+'" id="ge">'+(en?"ON":"OFF")+'</button></div></div>'+
+ '<div class="card"><div class="sw"><div><div class="nm">Gram sotish (siz uchun)</div><div class="sub">Foydalanuvchilar Gram\'ni sizga sotadi</div></div><button class="btn s '+(se?"g":"e")+'" id="gse">'+(se?"ON":"OFF")+'</button></div>'+
+ '<div class="lbl" style="margin-top:12px">Qabul qiluvchi hamyon yoki @profil</div><input id="gsw" value="'+E(d.sell_wallet||"")+'" placeholder="UQ... yoki @username" autocapitalize="off">'+
+ '<div class="lbl">Sotib olish kursi (so\'m / Gram)</div><input id="gsr" value="'+(d.sell_rate||"")+'" placeholder="masalan 11500" inputmode="numeric">'+
+ '<div class="lbl">Minimal miqdor (Gram)</div><input id="gsm" value="'+(d.sell_min||1)+'" placeholder="1" inputmode="decimal">'+
+ '<button class="btn g" id="gssave" style="width:100%">💾 Saqlash</button>'+
+ '<div class="sub" id="gsstate" style="margin-top:8px">'+(ready?"✅ Sotish tayyor":"⚠️ Hamyon va kursni kiriting — shundan keyin sotish ochiladi")+'</div></div>'+
+ '<div class="card"><div class="nm">Qanday ishlaydi</div><div class="sub" style="line-height:1.6;margin-top:6px">Sotib olish: foydalanuvchi paket tanlab, hamyon yoki @username kiritadi, narx so\'mlik hisobidan yechiladi. Sotish: foydalanuvchi sizning hamyoningizga Gram yuboradi va miqdorni kiritadi; siz tekshirib tasdiqlasangiz, kurs bo\'yicha so\'m uning hisobiga qo\'shiladi. Rad etishda balans o\'zgarmaydi.</div></div>'+
+ '<div class="card"><div class="nm">Narxlar</div><div class="sub">Sotib olish paketlari «Paketlar» bo\'limida. Sotish kursi yuqorida — alohida.</div></div>';
  $("#ge").onclick=function(){en=!en;this.className="btn s "+(en?"g":"e");this.textContent=en?"ON":"OFF";post("/api/adm/gram/settings",{enabled:en}).then(function(){toast(en?"✅ Yoqildi":"⏸ To'xtatildi")})};
+ $("#gse").onclick=function(){se=!se;this.className="btn s "+(se?"g":"e");this.textContent=se?"ON":"OFF";post("/api/adm/gram/settings",{sell_enabled:se}).then(function(){toast(se?"✅ Sotish yoqildi":"⏸ Sotish to'xtatildi")})};
+ $("#gssave").onclick=function(){var b=this;b.disabled=true;post("/api/adm/gram/settings",{sell_wallet:$("#gsw").value,sell_rate:$("#gsr").value,sell_min:$("#gsm").value}).then(function(r){b.disabled=false;if(r.ok){toast("✅ Saqlandi");grSet()}else toast("❌ "+grErr(r))})};
 })}
 
 /* ===================== PUBG UC ===================== */

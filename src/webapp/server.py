@@ -498,6 +498,10 @@ def make_server(app: App) -> FastAPI:
         gcfg = await app.settings.get_gram()
         user = await app.users.get(user_id) or {}
         history = await app.gram.user_history(user_id, 8)
+        sell_history = await app.gram.user_sell_history(user_id, 8)
+        from src.modules.gram import normalize_wallet
+
+        sell_dest = normalize_wallet(gcfg["sell_wallet"]) or {}
         return {
             "ok": True,
             "need_sub": need_sub,
@@ -513,6 +517,18 @@ def make_server(app: App) -> FastAPI:
                 {"order_id": h["order_id"], "grams": h["grams"], "price": h["price"],
                  "wallet": h["wallet"], "wallet_kind": h["wallet_kind"], "status": h["status"],
                  "created_at": h["created_at"]} for h in history],
+            "sell": {
+                "enabled": gcfg["sell_enabled"],
+                "ready": gcfg["sell_ready"],
+                "wallet": gcfg["sell_wallet"],
+                "wallet_kind": sell_dest.get("kind", ""),
+                "rate": gcfg["sell_rate"],
+                "min": gcfg["sell_min"],
+            },
+            "sell_history": [
+                {"order_id": h["order_id"], "grams": h["grams"], "rate": h["rate"],
+                 "price": h["price"], "wallet": h["wallet"], "wallet_kind": h["wallet_kind"],
+                 "status": h["status"], "created_at": h["created_at"]} for h in sell_history],
         }
 
     @server.post("/api/gram/buy")
@@ -547,6 +563,46 @@ def make_server(app: App) -> FastAPI:
         return {
             "ok": True, "order_id": result.order_id,
             "grams": float(order.get("grams", 0)),
+            "price": float(order.get("price", 0)),
+            "wallet": order.get("wallet", ""),
+            "wallet_kind": order.get("wallet_kind", ""),
+            "balance_sum": await app.users.balance_sum(user_id),
+        }
+
+    @server.post("/api/gram/sell")
+    async def api_gram_sell(request: Request):
+        """Gram sotish so'rovi: foydalanuvchi admin hamyoniga Gram yuboradi."""
+        info = await any_user(request)
+        if not info:
+            return JSONResponse({"ok": False, "error": "auth"}, status_code=401)
+        user_id = int(info["id"])
+        if not await app.sub_guard.ok(app, app.bot, user_id):
+            return {"ok": False, "error": "subscribe"}
+        try:
+            body = await request.json()
+            grams = body.get("grams", 0)
+            note = str(body.get("note", "") or "")
+        except Exception:  # noqa: BLE001
+            return JSONResponse({"ok": False, "error": "bad_request"}, status_code=400)
+        await app.users.get_or_create(
+            user_id, info.get("username") or "", info.get("first_name") or "", "uz")
+        result = await app.gram.sell(
+            user_id, grams, note=note, username=info.get("username") or "")
+        if not result.ok:
+            return {"ok": False, "error": result.error,
+                    "balance_sum": await app.users.balance_sum(user_id)}
+        order = await app.gram.get_sell_order(result.order_id) or {}
+        try:
+            from src.handlers.gram import notify_gram_sell_accepted, notify_gram_sell_order
+            if app.bot:
+                await notify_gram_sell_accepted(app.bot, app, result.order_id)
+                await notify_gram_sell_order(app.bot, app, result.order_id)
+        except Exception:  # noqa: BLE001
+            pass
+        return {
+            "ok": True, "order_id": result.order_id,
+            "grams": float(order.get("grams", 0)),
+            "rate": float(order.get("rate", 0)),
             "price": float(order.get("price", 0)),
             "wallet": order.get("wallet", ""),
             "wallet_kind": order.get("wallet_kind", ""),

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<title>Gram olish</title>
+<title>Gram olish va sotish</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   /* ------------------------------------------------------------
@@ -70,6 +70,16 @@
   .wallet:active { transform:scale(.96); }
   .wallet .plus { width:24px; height:24px; border-radius:50%; display:grid; place-items:center;
                   background:linear-gradient(135deg, var(--a), var(--a2)); color:#fff; font-size:17px; font-weight:800; line-height:1; }
+
+  /* ---------- rejim tanlash ---------- */
+  .modes { display:flex; gap:5px; padding:5px; margin:8px 0 2px; border-radius:15px;
+           background:var(--panel); border:1px solid var(--line); }
+  .modes button { flex:1; padding:10px 8px; border-radius:11px; font-size:14px; font-weight:800; color:var(--mute); }
+  .modes button.on { color:#fff; background:linear-gradient(135deg, var(--a), var(--a2));
+                     box-shadow:0 6px 16px rgba(58,160,255,.22); }
+  .inputbox code { flex:1; min-width:0; font-size:13px; font-weight:650; color:var(--text);
+                   word-break:break-all; padding:10px 0; }
+  .sell-note { margin-top:12px; }
 
   /* ---------- bo'limlar ---------- */
   section { margin-top:20px; }
@@ -208,12 +218,17 @@
   <div class="top">
     <div>
       <div class="brand"><span class="logo">G</span> TON · GRAM</div>
-      <h1>Gram <em>olish</em></h1>
-      <div class="sub">Hamyon manzili yoki Telegram profilingizga</div>
+      <h1>Gram <em>olish</em> va sotish</h1>
+      <div class="sub">Hamyon yoki Telegram profili orqali</div>
     </div>
     <button class="wallet" id="wallet" type="button" aria-label="Hisobni to'ldirish">
       <span id="bal">…</span><span class="plus" aria-hidden="true">+</span>
     </button>
+  </div>
+
+  <div class="modes" id="modes" role="tablist" aria-label="Gram rejimi">
+    <button type="button" data-mode="buy" class="on" role="tab" aria-selected="true">Sotib olish</button>
+    <button type="button" data-mode="sell" role="tab" aria-selected="false">Sotish</button>
   </div>
 
   <div class="gate" id="gate"></div>
@@ -247,9 +262,44 @@
     </section>
   </div>
 
+  <div id="sellmain" style="display:none">
+    <section>
+      <div class="card">
+        <div class="sec-head"><h2>Gram sotish</h2><span class="kind" id="sellKind">—</span></div>
+        <div class="hint">Gram'ni quyidagi manzilga yuboring, so'ng miqdorni kiriting. Admin tekshirib tasdiqlagach, to'lov so'mlik hisobingizga qo'shiladi.</div>
+        <div class="inputbox" style="margin-top:10px">
+          <code id="sellWallet">—</code>
+          <button class="chipbtn" id="sellCopy" type="button">Nusxalash</button>
+        </div>
+        <div class="hint" id="sellReady">Sotish sozlanmoqda…</div>
+      </div>
+    </section>
+
+    <section>
+      <div class="sec-head"><h2>Miqdor</h2><span class="muted" id="sellMin"></span></div>
+      <div class="card">
+        <div class="inputbox" id="sellBox">
+          <input id="sellGrams" type="text" inputmode="decimal" autocomplete="off"
+                 placeholder="Masalan 5" aria-label="Sotiladigan Gram miqdori">
+          <span class="kind">Gram</span>
+        </div>
+        <div class="rows" id="sellRows"></div>
+        <div class="inputbox sell-note">
+          <input id="sellNote" type="text" maxlength="200" placeholder="Tx hash yoki izoh (ixtiyoriy)" aria-label="Izoh">
+        </div>
+        <button class="go" id="sellGo" type="button" style="width:100%;margin-top:14px" disabled>So'rov yuborish</button>
+      </div>
+    </section>
+
+    <section id="sellhistsec" style="display:none">
+      <div class="sec-head"><h2>Sotish so'rovlari</h2><span class="muted" id="sellhistcount"></span></div>
+      <div class="hist" id="sellhist"></div>
+    </section>
+  </div>
+
   <div class="done" id="done">
     <div class="stamp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
-    <h2>Buyurtma qabul qilindi</h2>
+    <h2 id="donetitle">Buyurtma qabul qilindi</h2>
     <p id="donetext"></p>
     <div class="receipt" id="receipt"></div>
     <div class="btns">
@@ -291,7 +341,7 @@
   }
   var headers = { "X-Telegram-Init-Data": (tg && tg.initData) || "", "Content-Type": "application/json" };
   var $ = function (id) { return document.getElementById(id); };
-  var S = { info: null, pkg: null, wallet: "", busy: false };
+  var S = { info: null, pkg: null, wallet: "", busy: false, mode: "buy", doneMode: "buy" };
 
   var ERR = {
     subscribe: "Avval kanalga obuna bo'ling",
@@ -300,12 +350,17 @@
     bad_wallet: "Manzil noto'g'ri. TON hamyon (EQ/UQ...) yoki @username kiriting",
     duplicate: "Bu buyurtma hozirgina yuborilgan",
     insufficient_sum: "Hisobingizda mablag' yetarli emas",
+    sell_disabled: "Gram sotish vaqtincha to'xtatilgan",
+    sell_not_configured: "Admin hali sotish hamyoni va kursini sozlamagan",
+    bad_grams: "Gram miqdori noto'g'ri",
+    min_grams: "Miqdor minimaldan kichik",
     auth: "Mini-appni botdagi tugma orqali oching",
     network: "Internet bilan aloqa yo'q",
     server: "Serverda xatolik. Keyinroq urinib ko'ring",
     bad_request: "So'rov noto'g'ri"
   };
   var STATUS = { pending: "Kutilmoqda", processing: "Kutilmoqda", done: "Yuborildi", rejected: "Bekor qilindi" };
+  var SSTATUS = { pending: "Kutilmoqda", processing: "Kutilmoqda", done: "To'landi", rejected: "Rad etildi" };
 
   /* ---------- yordamchilar ---------- */
   function money(n) { return Math.round(Number(n) || 0).toLocaleString("ru-RU"); }
@@ -357,6 +412,66 @@
     var k = walletKind(raw);
     if (!k) return cleanWallet(raw);
     return k === "username" ? "@" + cleanWallet(raw) : cleanWallet(raw);
+  }
+
+  /* ---------- sotish ---------- */
+  function sellCfg() { return (S.info && S.info.sell) || {}; }
+  function sellAmount() {
+    var raw = String(($("sellGrams") && $("sellGrams").value) || "").replace(/\s/g, "").replace(",", ".");
+    var v = parseFloat(raw);
+    return isFinite(v) && v > 0 ? v : 0;
+  }
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { toast("📋 Nusxalandi"); },
+        function () { toast(text); });
+    } else { toast(text); }
+  }
+  function renderSellRows() {
+    var c = sellCfg(), g = sellAmount(), rate = Number(c.rate || 0), payout = g * rate;
+    var min = Number(c.min || 0), ready = !!(c.ready && c.enabled);
+    var rows = $("sellRows"); rows.textContent = "";
+    [["Kurs", money(rate) + " so'm / Gram"], ["Miqdor", grams(g) + " Gram"]].forEach(function (r) {
+      var d = el("div"); d.appendChild(el("span", "", r[0])); d.appendChild(el("b", "", r[1])); rows.appendChild(d);
+    });
+    var pay = el("div", "after"); pay.appendChild(el("span", "", "Hisobingizga"));
+    pay.appendChild(el("b", "", money(payout) + " so'm")); rows.appendChild(pay);
+    var btn = $("sellGo");
+    var ok = ready && g > 0 && payout > 0 && g + 1e-9 >= min;
+    btn.disabled = !ok;
+    if (!ready) btn.textContent = "Sotish sozlanmagan";
+    else if (g <= 0) btn.textContent = "Miqdorni kiriting";
+    else if (g + 1e-9 < min) btn.textContent = "Min. " + grams(min) + " Gram";
+    else btn.textContent = "So'rov yuborish";
+  }
+  function renderSellHist() {
+    var h = (S.info && S.info.sell_history) || [];
+    $("sellhistsec").style.display = h.length ? "block" : "none";
+    $("sellhistcount").textContent = h.length ? h.length + " ta" : "";
+    var box = $("sellhist"); box.textContent = "";
+    h.forEach(function (o) {
+      var row = el("div", "h-row"), l = el("div", "l");
+      l.appendChild(el("div", "t", grams(o.grams) + " Gram · " + money(o.price) + " so'm"));
+      l.appendChild(el("div", "m", money(o.rate) + " so'm/Gram · №" + o.order_id));
+      var cls = o.status === "done" ? "done" : (o.status === "rejected" ? "rejected" : "pending");
+      row.appendChild(l); row.appendChild(el("span", "pill " + cls, SSTATUS[o.status] || o.status));
+      box.appendChild(row);
+    });
+  }
+  function renderSell() {
+    var c = sellCfg(), ready = !!(c.ready && c.enabled);
+    var wallet = c.wallet || "";
+    $("sellWallet").textContent = wallet || "Admin hali sozlamagan";
+    $("sellCopy").style.display = wallet ? "" : "none";
+    $("sellKind").className = "kind" + (wallet ? (c.wallet_kind === "username" ? " username" : " address") : "");
+    $("sellKind").textContent = wallet ? (c.wallet_kind === "username" ? "Telegram profil" : "TON hamyon") : "—";
+    $("sellReady").textContent = ready
+      ? "Kurs: " + money(c.rate) + " so'm / 1 Gram · minimal " + grams(c.min) + " Gram"
+      : (c.enabled ? "Sotish hozircha sozlanmagan. Admin hamyon va kursni kiritishi kerak."
+                   : "Gram sotish vaqtincha to'xtatilgan.");
+    $("sellReady").style.color = ready ? "var(--mute)" : "var(--warn)";
+    $("sellMin").textContent = ready ? "min. " + grams(c.min) + " Gram" : "";
+    renderSellRows(); renderSellHist();
   }
 
   /* ---------- paketlar ---------- */
@@ -445,7 +560,10 @@
 
   /* ---------- muvaffaqiyat ---------- */
   function showDone(r) {
-    $("main").style.display = "none"; $("bar").style.display = "none"; $("done").style.display = "block";
+    S.doneMode = "buy";
+    $("donetitle").textContent = "Buyurtma qabul qilindi";
+    $("again").textContent = "Yana Gram olish";
+    $("main").style.display = "none"; $("sellmain").style.display = "none"; $("bar").style.display = "none"; $("done").style.display = "block";
     $("donetext").textContent = "Buyurtma №" + r.order_id + " qabul qilindi. Admin Gram'ni yuborgach, bot sizga xabar yozadi.";
     var box = $("receipt"); box.textContent = "";
     [["Buyurtma", "#" + r.order_id], ["Paket", grams(r.grams) + " Gram"],
@@ -456,11 +574,51 @@
     $("bal").textContent = money(r.balance_sum) + " so'm";
     window.scrollTo(0, 0);
   }
+  function showSellDone(r) {
+    S.doneMode = "sell";
+    $("donetitle").textContent = "Sotish so'rovi qabul qilindi";
+    $("again").textContent = "Yana Gram sotish";
+    $("main").style.display = "none"; $("sellmain").style.display = "none"; $("bar").style.display = "none"; $("done").style.display = "block";
+    $("donetext").textContent = "So'rov №" + r.order_id + " qabul qilindi. Admin Gram tushganini tekshirib tasdiqlaydi, so'ng to'lov hisobingizga qo'shiladi.";
+    var box = $("receipt"); box.textContent = "";
+    [["So'rov", "#" + r.order_id], ["Miqdor", grams(r.grams) + " Gram"],
+     ["Kurs", money(r.rate) + " so'm / Gram"], ["To'lov", money(r.price) + " so'm"],
+     ["Qabul qiluvchi", r.wallet], ["Holat", "Kutilmoqda"]].forEach(function (x) {
+      var d = el("div", "r"); d.appendChild(el("span", "", x[0])); d.appendChild(el("b", "", x[1])); box.appendChild(d);
+    });
+    $("bal").textContent = money(r.balance_sum) + " so'm";
+    window.scrollTo(0, 0);
+  }
   $("again").onclick = function () {
-    $("done").style.display = "none"; $("main").style.display = "block"; $("bar").style.display = "block";
-    S.pkg = null; load();
+    $("done").style.display = "none";
+    if (S.doneMode === "sell") { setMode("sell"); load(); }
+    else { setMode("buy"); S.pkg = null; load(); }
   };
   $("close").onclick = function () { if (tg && tg.close) tg.close(); else history.back(); };
+
+  /* ---------- sotish maydoni ---------- */
+  $("sellGrams").oninput = renderSellRows;
+  $("sellCopy").onclick = function () { var w = sellCfg().wallet; if (w) copyText(w); };
+  $("sellGo").onclick = function () {
+    if (S.busy) return;
+    var c = sellCfg(), g = sellAmount();
+    if (!c.ready || !c.enabled || g <= 0) return;
+    S.busy = true;
+    var btn = this, label = btn.textContent;
+    btn.disabled = true; btn.textContent = "Yuborilmoqda…";
+    api("/api/gram/sell", { grams: g, note: $("sellNote").value }).then(function (r) {
+      S.busy = false; btn.textContent = label;
+      if (!r.ok) {
+        btn.disabled = false; haptic("error");
+        toast(ERR[r.error] || "Xatolik: " + (r.error || "noma'lum"));
+        if (r.error === "sell_not_configured" || r.error === "sell_disabled") load();
+        renderSellRows(); return;
+      }
+      haptic("success");
+      $("sellGrams").value = ""; $("sellNote").value = "";
+      showSellDone(r);
+    });
+  };
 
   /* ---------- maydon ---------- */
   $("walletInput").oninput = function () {
@@ -516,6 +674,46 @@
   }
 
   /* ---------- yuklash ---------- */
+  function renderGate() {
+    var i = S.info, g = $("gate");
+    if (!i) return;
+    g.textContent = "";
+    if (i.need_sub) {
+      g.style.display = "block";
+      g.appendChild(document.createTextNode("Gram bilan ishlash uchun avval @" + i.channel + " kanaliga obuna bo'ling."));
+      var jb = el("button", "", "Kanalga o'tish"); jb.type = "button";
+      jb.onclick = function () { var u = "https://t.me/" + i.channel; if (tg && tg.openTelegramLink) tg.openTelegramLink(u); else location.href = u; };
+      g.appendChild(jb);
+      return;
+    }
+    if (S.mode === "buy" && !i.enabled) {
+      g.style.display = "block";
+      g.textContent = "Gram sotib olish vaqtincha to'xtatilgan. Birozdan keyin qaytib keling.";
+      return;
+    }
+    g.style.display = "none";
+  }
+
+  function setMode(mode) {
+    S.mode = mode === "sell" ? "sell" : "buy";
+    [].forEach.call(document.querySelectorAll("#modes button"), function (b) {
+      var on = b.getAttribute("data-mode") === S.mode;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    $("main").style.display = S.mode === "buy" ? "block" : "none";
+    $("sellmain").style.display = S.mode === "sell" ? "block" : "none";
+    $("bar").style.display = S.mode === "buy" ? "block" : "none";
+    $("done").style.display = "none";
+    renderGate();
+    if (S.mode === "sell") renderSell(); else refresh();
+    window.scrollTo(0, 0);
+  }
+
+  [].forEach.call(document.querySelectorAll("#modes button"), function (b) {
+    b.onclick = function () { tick(); setMode(b.getAttribute("data-mode")); };
+  });
+
   function load() {
     return api("/api/gram/info").then(function (r) {
       if (!r.ok) {
@@ -525,17 +723,8 @@
       }
       S.info = r;
       if (S.pkg) S.pkg = r.packages.filter(function (p) { return p.id === S.pkg.id; })[0] || null;
-      var g2 = $("gate"); g2.textContent = ""; g2.style.display = "none";
-      if (r.need_sub) {
-        g2.style.display = "block";
-        g2.appendChild(document.createTextNode("Gram olish uchun avval @" + r.channel + " kanaliga obuna bo'ling."));
-        var jb = el("button", "", "Kanalga o'tish"); jb.type = "button";
-        jb.onclick = function () { var u = "https://t.me/" + r.channel; if (tg && tg.openTelegramLink) tg.openTelegramLink(u); else location.href = u; };
-        g2.appendChild(jb);
-      } else if (!r.enabled) {
-        g2.style.display = "block"; g2.textContent = "Gram sotuvi vaqtincha to'xtatilgan. Birozdan keyin qaytib keling.";
-      }
-      renderPackages(); renderHist(); renderRecent(); renderProfile(); refresh();
+      renderGate();
+      renderPackages(); renderHist(); renderRecent(); renderProfile(); renderSell(); refresh();
     });
   }
   load();
