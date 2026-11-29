@@ -37,6 +37,30 @@ def webapp_url() -> str:
     return _WEBAPP_BASE_URL
 
 
+# Bot username (main.py'da bot.me() dan o'rnatiladi) — "Botga o'tish" tugmasi uchun.
+_BOT_USERNAME = ""
+
+
+def set_bot_username(username: str) -> None:
+    global _BOT_USERNAME
+    _BOT_USERNAME = (username or "").lstrip("@").strip()
+
+
+def bot_url() -> str:
+    """https://t.me/<bot> — bo'sh bo'lsa tugma qo'shilmaydi."""
+    return f"https://t.me/{_BOT_USERNAME}" if _BOT_USERNAME else ""
+
+
+def bot_open_kb(lang: str = "uz") -> InlineKeyboardMarkup | None:
+    """Faqat '🤖 Botga o'tish' tugmasi (xabar tagida)."""
+    url = bot_url()
+    if not url:
+        return None
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="🤖 Botga o'tish", url=url, style=BLUE)
+    ]])
+
+
 def btn(text: str, data: str, color: str = GREEN) -> InlineKeyboardButton:
     """Haqiqiy rangli (fonli) inline tugma yaratadi."""
     return InlineKeyboardButton(text=text, callback_data=data, style=color)
@@ -189,7 +213,7 @@ def wallet_kb(lang: str) -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-TOPUP_PRESETS = (10_000, 20_000, 50_000, 100_000, 200_000, 500_000)
+TOPUP_PRESETS = (1_000, 5_000, 10_000, 20_000, 50_000, 100_000, 200_000, 500_000)
 
 
 def _sp(value: float) -> str:
@@ -395,11 +419,14 @@ def admin_settings_kb(lang: str) -> InlineKeyboardMarkup:
 
 
 def admin_orders_kb(lang: str, order_id: int) -> InlineKeyboardMarkup:
-    """Buyurtmani qabul qilish / rad etish."""
+    """Buyurtmani qabul qilish / rad etish + xabar tagida 'Botga o'tish'."""
     kb = InlineKeyboardBuilder()
     kb.row(btn(t(lang, "approve_button"), f"order:approve:{order_id}", GREEN),
            btn(t(lang, "reject_button"), f"order:reject:{order_id}", RED))
     kb.row(btn(t(lang, "back"), "admin:orders", RED))
+    url = bot_url()
+    if url:
+        kb.row(InlineKeyboardButton(text="🤖 Botga o'tish", url=url, style=BLUE))
     return kb.as_markup()
 
 

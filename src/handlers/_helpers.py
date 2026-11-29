@@ -18,6 +18,15 @@ from src.i18n import t
 _log = logging.getLogger("stars.notify")
 
 
+def _with_bot(kb):
+    """Xabar tagida '🤖 Botga o'tish' tugmasi bo'lishini kafolatlaydi."""
+    if kb is not None:
+        return kb
+    from src.keyboards import bot_open_kb
+
+    return bot_open_kb()
+
+
 async def is_subscribed(bot: Bot, user_id: int, channel: str, channel_id: str | None) -> bool:
     """Foydalanuvchi majburiy kanalga obuna bo'lganini tekshiradi."""
     from src.subscription import check_member
@@ -36,6 +45,7 @@ def user_ref(user: dict) -> str:
 
 async def notify_admins(bot: Bot, text: str, cfg: Settings, kb=None) -> None:
     """Barcha adminlarga xabar jo'natadi (.env ADMIN_IDS + super admin)."""
+    kb = _with_bot(kb)
     for admin_id in cfg.admin_ids:
         try:
             await bot.send_message(admin_id, text, reply_markup=kb, disable_web_page_preview=True)
@@ -56,6 +66,7 @@ async def notify_all_admins(bot: Bot, text: str, app, kb=None) -> None:
     ids = list(app.cfg.admin_ids)
     if app.cfg.super_admin_id:
         ids.append(app.cfg.super_admin_id)
+    kb = _with_bot(kb)
     for admin_id in ids + extra:
         if admin_id in seen:
             continue
@@ -93,6 +104,7 @@ async def notify_admins_content(bot: Bot, media_kind: str, file_id: str, caption
     ids: list[int] = list(app.cfg.admin_ids)
     if app.cfg.super_admin_id:
         ids.append(app.cfg.super_admin_id)
+    kb = _with_bot(kb)
     for admin_id in ids + extra:
         if admin_id in seen:
             continue
@@ -178,9 +190,12 @@ async def notify_payments_channel(bot: Bot, app, order_id: int) -> None:
         if order.get("note"):
             text += f"📝 {html.escape(str(order['note'])[:120])}\n"
         text += f"📌 Status: <b>{order['status']}</b>"
-        await bot.send_message(target, text, disable_web_page_preview=True)
-    except Exception:  # noqa: BLE001
-        pass
+        from src.keyboards import bot_open_kb
+
+        await bot.send_message(target, text, reply_markup=bot_open_kb(),
+                               disable_web_page_preview=True)
+    except Exception as exc:  # noqa: BLE001
+        _log.warning("buyurtmalar kanaliga yuborilmadi (order=%s): %s", order_id, exc)
 
 
 async def notify_smm_channel(bot: Bot, app, order: dict, event: str = "new") -> None:
@@ -220,9 +235,12 @@ async def notify_smm_channel(bot: Bot, app, order: dict, event: str = "new") -> 
             text += f"\n🆔 Provayder: <code>{html.escape(str(order['provider_order'])[:60])}</code>"
         if float(order.get("refunded") or 0) > 0:
             text += f"\n💸 Qaytarilgan: <b>{float(order['refunded']):,.0f}</b> so'm"
-        await bot.send_message(target, text, disable_web_page_preview=True)
-    except Exception:  # noqa: BLE001
-        pass
+        from src.keyboards import bot_open_kb
+
+        await bot.send_message(target, text, reply_markup=bot_open_kb(),
+                               disable_web_page_preview=True)
+    except Exception as exc:  # noqa: BLE001
+        _log.warning("SMM kanaliga yuborilmadi (order=%s): %s", order.get("id"), exc)
 
 
 async def answer(msg: Message, key: str, lang: str, kb=None, **kwargs) -> None:

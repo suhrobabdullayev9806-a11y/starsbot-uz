@@ -359,6 +359,9 @@ async def main() -> None:
                 await asyncio.sleep(wait)
         if me is not None:
             logger.info("Bot: @%s (id=%s)", me.username, me.id)
+            from src.keyboards import set_bot_username
+
+            set_bot_username(me.username or "")
         else:
             logger.warning("getMe tekshiruvi o'tkazib yuborildi (flood control); polling davom etadi.")
 

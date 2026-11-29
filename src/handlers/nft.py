@@ -16,7 +16,7 @@ from aiogram.types import CallbackQuery
 from src.app import App
 from src.handlers._helpers import edit_or_send, notify_all_admins, user_ref
 from src.i18n import t
-from src.keyboards import admin_orders_kb, nft_open_kb
+from src.keyboards import admin_orders_kb, bot_open_kb, nft_open_kb
 
 router = Router(name="nft")
 _log = logging.getLogger("stars.nft")
@@ -45,14 +45,16 @@ async def send_safe(bot, chat_id: int, text: str) -> bool:
     """Xabarni yuboradi; HTML xato bersa oddiy matn bilan qayta urinadi."""
     if bot is None:
         return False
+    kb = bot_open_kb()
     try:
-        await bot.send_message(chat_id, text)
+        await bot.send_message(chat_id, text, reply_markup=kb)
         return True
     except Exception as exc:  # noqa: BLE001
         _log.warning("xabar yuborilmadi chat=%s: %s", chat_id, exc)
     try:
         import re as _re
-        await bot.send_message(chat_id, _re.sub(r"<[^>]+>", "", text), parse_mode=None)
+        await bot.send_message(chat_id, _re.sub(r"<[^>]+>", "", text),
+                               parse_mode=None, reply_markup=kb)
         return True
     except Exception as exc:  # noqa: BLE001
         _log.warning("oddiy matn ham yuborilmadi chat=%s: %s", chat_id, exc)
